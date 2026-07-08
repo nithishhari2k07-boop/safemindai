@@ -1,0 +1,85 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:15-alpine
+    container_name: safemind-db
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: safemind
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backend/schema.sql:/docker-entrypoint-initdb.d/schema.sql
+    networks:
+      - safemind-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: safemind-redis
+    restart: always
+    ports:
+      - "6379:6379"
+    networks:
+      - safemind-network
+
+  neo4j:
+    image: neo4j:5.18-community
+    container_name: safemind-neo4j
+    restart: always
+    ports:
+      - "7474:7474" # HTTP UI
+      - "7687:7687" # Bolt protocol
+    environment:
+      - NEO4J_AUTH=neo4j/password
+    volumes:
+      - neo4j_data:/data
+    networks:
+      - safemind-network
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: safemind-backend
+    restart: always
+    environment:
+      - DATABASE_URL=postgresql://postgres:postgres@db:5432/safemind
+      - REDIS_URL=redis://redis:6379/0
+      - NEO4J_URI=bolt://neo4j:7687
+      - SECRET_KEY=supersecretjwtkeyforindustrialoperationssafemindai2026
+    ports:
+      - "8000:8000"
+    depends_on:
+      - db
+      - redis
+      - neo4j
+    networks:
+      - safemind-network
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: safemind-frontend
+    restart: always
+    environment:
+      - NEXT_PUBLIC_API_MODE=production
+      - NEXT_PUBLIC_BACKEND_URL=http://localhost:8000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    networks:
+      - safemind-network
+
+networks:
+  safemind-network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  neo4j_data:
